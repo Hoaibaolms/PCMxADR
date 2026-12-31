@@ -38,6 +38,7 @@ from bs5.core.display import DisplaySettings
 from bs5.core.graphics import VIDEO_BUFFERS, GraphicsSettings
 from bs5.core.performance import PerformanceSettings
 from bs5.core.phone_load import LOAD_SCRIPT, PhoneLoad
+from bs5.core.phone_rotation import LANDSCAPE_SCRIPT
 from bs5.core.scrcpy_view import _SCREEN_SCRIPT, EXIT_DISCONNECTED, ScreenParser, ScrcpyClient
 from bs5.core.tool_process import ToolProcess
 from bs5.core.touch_bridge import TouchAction, TouchEvent
@@ -580,6 +581,16 @@ class ToolProcessTests(unittest.TestCase):
         self.assertFalse(proc.is_running)
         self.assertEqual(codes, [2], "a requested stop is not an unexpected exit")
 
+    def test_input_reaches_the_tool_and_is_dropped_once_it_is_gone(self) -> None:
+        lines: list[str] = []
+        code = "import sys\nfor line in sys.stdin.buffer: print(line, flush=True)"
+        proc = ToolProcess([sys.executable, "-c", code], on_line=lines.append, takes_input=True)
+        proc.send("on")
+        self.assertTrue(_wait_until(lambda: lines == [r"b'on\n'"]))  # the phone's shell would take a \r as part of the word
+        proc.stop()
+        proc.send("off")
+        self.assertEqual(len(lines), 1)
+
     def test_stop_also_ends_what_the_tool_started(self) -> None:
         child = "import subprocess,sys; p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)']); print(p.pid, flush=True); p.wait()"
         lines: list[str] = []
@@ -738,9 +749,15 @@ class ViewWindowTests(unittest.TestCase):
         self.addCleanup(view.stop)
         self.assertTrue(_wait_until(lambda: any(e.kind == "load" for e in events), pump=True))
         self.assertEqual(next(e.value for e in events if e.kind == "load"), PhoneLoad(25, 9, 51))
-        self.assertEqual(asked, [("shell", _SCREEN_SCRIPT), ("shell", LOAD_SCRIPT)])
+        self.assertEqual(asked, [("shell", script) for script in (_SCREEN_SCRIPT, LOAD_SCRIPT, LANDSCAPE_SCRIPT)])
         view.stop()
         self.assertFalse(any(script.is_running for script in view._phone_scripts))
+
+    def test_the_phone_is_held_sideways_on_request(self) -> None:
+        view = self._silent_view([])
+        view.set_landscape(True)
+        view.set_landscape(False)
+        self.assertEqual([c.args for c in view._rotation.send.call_args_list], [("on",), ("off",)])
 
     def test_unplugging_ends_at_once_and_only_once(self) -> None:
         events = []

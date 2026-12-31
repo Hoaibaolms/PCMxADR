@@ -57,6 +57,7 @@ class ImapManager:
         self.audio_to_pc: bool = True  # True = play phone audio on the PC; False = keep it on the phone
         self.audio_volume: int = 100  # 0..100 PC audio output volume
         self._audio_volume_dirty: bool = False
+        self.force_landscape: bool = False  # True = hold the phone sideways while it is mirrored
         self.window_size: tuple[int, int] = (1023, 588)  # the app's size, kept from its last close
         self.window_maximized: bool = False
         self.performance = PerformanceSettings()
@@ -122,6 +123,7 @@ class ImapManager:
                 self.audio_volume = max(0, min(100, int(round(float(data["audio_volume"])))))
             except (TypeError, ValueError):
                 pass
+        self.force_landscape = data.get("force_landscape") is True
         try:
             w, h = data["window_size"]
             self.window_size = (int(w), int(h))
@@ -145,6 +147,7 @@ class ImapManager:
                 "controls_for": self.controls_for,
                 "audio_to_pc": bool(self.audio_to_pc),
                 "audio_volume": int(self.audio_volume),
+                "force_landscape": self.force_landscape,
                 "window_size": list(self.window_size),
                 "window_maximized": self.window_maximized,
                 "performance": asdict(self.performance),
@@ -237,6 +240,10 @@ class ImapManager:
                 self.save_preferences()
         if changed:
             self.notify_changed()
+
+    def set_force_landscape(self, on: bool) -> None:
+        self.force_landscape = on
+        self.save_preferences()
 
     def set_controls_for(self, mode: str) -> None:
         if mode in ("keyboard", "gamepad"):

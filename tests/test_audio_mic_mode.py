@@ -186,7 +186,7 @@ class ManualAudioSwitchTests(unittest.TestCase):
                     self.assertFalse(hasattr(win.popup, "cmb_audio_mode"))
                     self.assertFalse(hasattr(win, "btn_audio_mode"))
                     idx_controls = win._sidebar_layout.indexOf(win.btn_controls)
-                    self.assertEqual(win._sidebar_layout.indexOf(win.audio_box), idx_controls + 1)
+                    self.assertEqual(win._sidebar_layout.indexOf(win.audio_box), idx_controls + 2)
                     box = win.audio_box.layout()
                     self.assertEqual((box.indexOf(win.sw_audio_to_pc), box.indexOf(win.sld_audio_volume)), (0, 1))
                     # The frame stays inside the sidebar and still holds both controls.

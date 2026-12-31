@@ -94,6 +94,7 @@ class ToolProcess:
     """One long-running helper: every output line goes to ``on_line``, an unexpected exit to ``on_exit``.
 
     Both callbacks run on the reader thread. ``on_exit`` stays silent after ``stop()``.
+    With ``takes_input`` it reads what ``send`` writes, and its input ends with ``stop()`` or with the app.
     """
 
     def __init__(
@@ -103,13 +104,14 @@ class ToolProcess:
         on_line: Callable[[str], None],
         on_exit: Optional[Callable[[int], None]] = None,
         env: Optional[Mapping[str, str]] = None,
+        takes_input: bool = False,
     ) -> None:
         self._on_line = on_line
         self._on_exit = on_exit
         self._stopping = False
         self._proc = subprocess.Popen(
             list(args),
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE if takes_input else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -129,6 +131,14 @@ class ToolProcess:
     @property
     def is_running(self) -> bool:
         return self._proc.poll() is None
+
+    def send(self, line: str) -> None:
+        """Give the program one line of input; nothing happens when it has already ended."""
+        assert self._proc.stdin is not None
+        try:
+            os.write(self._proc.stdin.fileno(), f"{line}\n".encode())
+        except (OSError, ValueError):  # it ended by itself, or was stopped
+            _LOG.info("the program is gone, input dropped: %s", line)
 
     def _read(self) -> None:
         stream = self._proc.stdout
@@ -153,5 +163,7 @@ class ToolProcess:
             self._job.terminate()
         if self._proc.poll() is None:
             self._proc.kill()
+        if self._proc.stdin is not None:
+            self._proc.stdin.close()
         if threading.current_thread() is not self._reader:
             self._reader.join(timeout=2.0)

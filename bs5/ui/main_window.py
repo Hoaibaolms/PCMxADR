@@ -8,7 +8,8 @@ Architecture highlights:
 - Right sidebar (40px, #1B1E38) contains:
   1. Toggle fullscreen (`SidebarFullScreen`)
   2. Game controls (`SidebarControls.png`) -> GameControlsPopup (LMB) / ControlsEditor (RMB)
-  3. Framed audio group: phone-to-PC switch (`SidebarAudioSwitch`: UP = PC audio, DOWN = phone-only)
+  3. Framed green switch (`SidebarLandscapeSwitch`: UP = the phone turns as it is set to, DOWN = held sideways)
+  4. Framed audio group: phone-to-PC switch (`SidebarAudioSwitch`: UP = PC audio, DOWN = phone-only)
      and the volume slider (hidden while DOWN).
 """
 
@@ -79,6 +80,7 @@ from bs5.ui.theme import (
     ASSETS_DIR,
     SHARED_QSS,
     SidebarAudioSwitch,
+    SidebarLandscapeSwitch,
     SidebarVolumeSlider,
     SpinIconButton,
     SvgIconButton,
@@ -379,8 +381,8 @@ class BlueStacksMainWindow(QMainWindow):
     _cursorHiddenChanged = Signal(bool)
     _usbEwmaUpdated = Signal(float)
 
-    # Always wide: room for the whole topbar, also beside the controls editor.
-    _MIN_SIZE = (860, 420)
+    # Always wide: room for the whole topbar, also beside the controls editor, and for everything in the sidebar.
+    _MIN_SIZE = (860, 462)
 
     def __init__(
         self,
@@ -672,17 +674,13 @@ class BlueStacksMainWindow(QMainWindow):
         self.btn_controls.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.btn_controls.customContextMenuRequested.connect(lambda _pt: self.open_controls_editor())
 
+        self.landscape_box = self._sidebar_box(UiColors.LANDSCAPE_BOX, UiColors.LANDSCAPE_BOX_BORDER)
+        self.sw_landscape = SidebarLandscapeSwitch(self.manager.force_landscape, self.landscape_box)
+        self.sw_landscape.toggled.connect(self._on_sidebar_landscape_toggled)
+        self.landscape_box.layout().addWidget(self.sw_landscape)
+
         # Audio switch + volume slider share one framed box with its own background.
-        self.audio_box = QFrame(self.sidebar)
-        self.audio_box.setObjectName("AudioBox")
-        self.audio_box.setFixedWidth(34)
-        self.audio_box.setStyleSheet(
-            f"QFrame#AudioBox {{ background: {UiColors.AUDIO_BOX}; "
-            f"border: 1px solid {UiColors.AUDIO_BOX_BORDER}; border-radius: 8px; }}"
-        )
-        audio_lay = QVBoxLayout(self.audio_box)
-        audio_lay.setContentsMargins(0, 3, 0, 3)
-        audio_lay.setSpacing(2)
+        self.audio_box = self._sidebar_box(UiColors.AUDIO_BOX, UiColors.AUDIO_BOX_BORDER)
 
         self.sw_audio_to_pc = SidebarAudioSwitch(getattr(self.manager, "audio_to_pc", True), self.audio_box)
         self.sw_audio_to_pc.toggled.connect(self._on_sidebar_audio_toggled)
@@ -692,11 +690,12 @@ class BlueStacksMainWindow(QMainWindow):
         self.sld_audio_volume.valueCommitted.connect(self._on_sidebar_volume_committed)
         self.sld_audio_volume.setVisible(bool(getattr(self.manager, "audio_to_pc", True)))
 
-        audio_lay.addWidget(self.sw_audio_to_pc)
-        audio_lay.addWidget(self.sld_audio_volume)
+        self.audio_box.layout().addWidget(self.sw_audio_to_pc)
+        self.audio_box.layout().addWidget(self.sld_audio_volume)
 
         slay.addWidget(self.btn_fullscreen)
         slay.addWidget(self.btn_controls)
+        slay.addWidget(self.landscape_box, 0, Qt.AlignmentFlag.AlignHCenter)
         slay.addWidget(self.audio_box, 0, Qt.AlignmentFlag.AlignHCenter)
         slay.addStretch(1)
         blay.addWidget(self.sidebar)
@@ -757,6 +756,19 @@ class BlueStacksMainWindow(QMainWindow):
         self.viewport.show_idle("Đang dò")
         if self.manager.window_maximized:
             self.setWindowState(Qt.WindowState.WindowMaximized)
+
+    def _sidebar_box(self, fill: str, border: str) -> QFrame:
+        """A frame with its own background around the controls that belong together."""
+        box = QFrame(self.sidebar)
+        box.setObjectName("SidebarBox")
+        box.setFixedWidth(34)
+        box.setStyleSheet(
+            f"QFrame#SidebarBox {{ background: {fill}; border: 1px solid {border}; border-radius: 8px; }}"
+        )
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 3, 0, 3)
+        lay.setSpacing(2)
+        return box
 
     def _start_size(self) -> Tuple[int, int]:
         """The size the app had when it was last closed, no larger than this screen."""
@@ -1610,6 +1622,7 @@ class BlueStacksMainWindow(QMainWindow):
         self._set_stream_timer_active(True)
         self._touch.set_screen_off(self.manager.graphics.screen_off)
         self._touch.start(str(self.cmb_device.currentData() or ""), stay_awake=self._mirror_settings[2].stay_awake)
+        view.set_landscape(self.manager.force_landscape)
         self._capture_poll_timer.start()
         self._update_stream_button_state()
         self._update_keymap_readiness()
@@ -1801,6 +1814,11 @@ class BlueStacksMainWindow(QMainWindow):
         if self._pcm_engine.is_cursor_hidden:
             self._pcm_engine.set_pcm_cursor_hidden(False)
         self._sync_pcm_geometry()
+
+    def _on_sidebar_landscape_toggled(self, on: bool) -> None:
+        self.manager.set_force_landscape(on)
+        if self._view is not None:
+            self._view.set_landscape(on)
 
     def _on_sidebar_audio_toggled(self, checked: bool) -> None:
         if hasattr(self.manager, "set_audio_to_pc"):

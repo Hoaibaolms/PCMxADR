@@ -60,6 +60,11 @@ class UiColors:
     AUDIO_BOX_BORDER = "#9AA5F0"
     AUDIO_BOX_GROOVE = "#1B1E38"
     AUDIO_BOX_IDLE = "#B6B8CD"
+    # The forced-landscape box above it: the same look in green.
+    LANDSCAPE_BOX = "#2F7A3E"
+    LANDSCAPE_BOX_BORDER = "#86E29A"
+    LANDSCAPE_BOX_GROOVE = "#12321A"
+    LANDSCAPE_BOX_IDLE = "#A8CDB0"
     # The phone's CPU and GPU in the topbar: (background, frame), as easy to see as the audio box but not its colour.
     CPU_BOX = ("#1F62A8", "#7DBBFF")
     GPU_BOX = ("#2F7A3E", "#86E29A")
@@ -300,10 +305,16 @@ class ToggleSwitch(QAbstractButton):
         p.end()
 
 
-class SidebarAudioSwitch(QAbstractButton):
-    """Vertical sidebar switch with top/bottom audio icons (UP = PC audio, DOWN = phone-only)."""
+class SidebarSwitch(QAbstractButton):
+    """Vertical switch in a sidebar box: an icon at each end, the one it points to is lit. No text or tooltip."""
 
-    def __init__(self, checked: bool = True, parent: Optional[QWidget] = None) -> None:
+    TOP_ICON = BOTTOM_ICON = ""
+    ON_IS_UP = True
+    OFF_NAME = ON_NAME = ""  # for screen readers
+    ON_ICON_COLOR = ON_TRACK_COLOR = OFF_COLOR = ""
+    IDLE_COLOR = GROOVE_COLOR = ""
+
+    def __init__(self, checked: bool, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setCheckable(True)
         self.setChecked(bool(checked))
@@ -316,10 +327,7 @@ class SidebarAudioSwitch(QAbstractButton):
         self._sync_accessible_name(self.isChecked())
 
     def _sync_accessible_name(self, checked: bool) -> None:
-        if checked:
-            self.setAccessibleName("Truyền tiếng điện thoại qua PC (Đang bật)")
-        else:
-            self.setAccessibleName("Chỉ xuất hình, giữ tiếng trên điện thoại")
+        self.setAccessibleName(self.ON_NAME if checked else self.OFF_NAME)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -332,7 +340,7 @@ class SidebarAudioSwitch(QAbstractButton):
             dy = float(event.position().y()) - self._press_y
             if abs(dy) >= 4.0:
                 self._dragged = True
-                want_on = dy < 0.0
+                want_on = (dy < 0.0) == self.ON_IS_UP
                 if want_on != self.isChecked():
                     self.setChecked(want_on)
         super().mouseMoveEvent(event)
@@ -353,6 +361,7 @@ class SidebarAudioSwitch(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
         on = self.isChecked()
+        up = on == self.ON_IS_UP
         dpr = float(self.devicePixelRatioF() or 1.0)
 
         icon_sz, track_w, track_h, top_y = 17, 18, 30, 6
@@ -360,10 +369,9 @@ class SidebarAudioSwitch(QAbstractButton):
         track_x = (w - track_w) / 2.0
         track_y = (h - track_h) / 2.0
 
-        top_color = "#64D2FF" if on else UiColors.AUDIO_BOX_IDLE
-        bot_color = UiColors.AUDIO_BOX_IDLE if on else UiColors.WARNING
-        pm_top = load_tinted_svg_pixmap("PcDesktop", icon_sz, icon_sz, top_color, dpr=dpr)
-        pm_bot = load_tinted_svg_pixmap("MobilePhone", icon_sz, icon_sz, bot_color, dpr=dpr)
+        lit = self.ON_ICON_COLOR if on else self.OFF_COLOR
+        pm_top = load_tinted_svg_pixmap(self.TOP_ICON, icon_sz, icon_sz, lit if up else self.IDLE_COLOR, dpr=dpr)
+        pm_bot = load_tinted_svg_pixmap(self.BOTTOM_ICON, icon_sz, icon_sz, self.IDLE_COLOR if up else lit, dpr=dpr)
         p.drawPixmap(int(round((w - icon_sz) / 2.0)), top_y, pm_top)
         p.drawPixmap(int(round((w - icon_sz) / 2.0)), bottom_y, pm_bot)
 
@@ -371,11 +379,11 @@ class SidebarAudioSwitch(QAbstractButton):
             track_bg = QColor(UiColors.PRIMARY_60)
             track_pen = Qt.PenStyle.NoPen
         elif on:
-            track_bg = QColor(UiColors.ACCENT_NORMAL)
+            track_bg = QColor(self.ON_TRACK_COLOR)
             track_pen = Qt.PenStyle.NoPen
         else:
-            track_bg = QColor(UiColors.AUDIO_BOX_GROOVE)
-            track_pen = QColor(UiColors.WARNING)
+            track_bg = QColor(self.GROOVE_COLOR)
+            track_pen = QColor(self.OFF_COLOR)
 
         p.setPen(track_pen)
         p.setBrush(track_bg)
@@ -383,11 +391,30 @@ class SidebarAudioSwitch(QAbstractButton):
 
         thumb_d = track_w - 4.0
         tx = track_x + 2.0
-        ty = track_y + 2.0 if on else (track_y + track_h - thumb_d - 2.0)
+        ty = track_y + 2.0 if up else (track_y + track_h - thumb_d - 2.0)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#FFFFFF" if on else UiColors.WARNING))
+        p.setBrush(QColor("#FFFFFF" if on else self.OFF_COLOR))
         p.drawEllipse(QRectF(tx, ty, thumb_d, thumb_d))
         p.end()
+
+
+class SidebarAudioSwitch(SidebarSwitch):
+    """UP = the phone's sound on the PC, DOWN = on the phone only."""
+
+    TOP_ICON, BOTTOM_ICON = "PcDesktop", "MobilePhone"
+    OFF_NAME, ON_NAME = "Chỉ xuất hình, giữ tiếng trên điện thoại", "Truyền tiếng điện thoại qua PC (Đang bật)"
+    ON_ICON_COLOR, ON_TRACK_COLOR, OFF_COLOR = "#64D2FF", UiColors.ACCENT_NORMAL, UiColors.WARNING
+    IDLE_COLOR, GROOVE_COLOR = UiColors.AUDIO_BOX_IDLE, UiColors.AUDIO_BOX_GROOVE
+
+
+class SidebarLandscapeSwitch(SidebarSwitch):
+    """UP = the phone turns as it is set to, DOWN = it is held sideways."""
+
+    TOP_ICON, BOTTOM_ICON = "MobilePhone", "MobilePhoneLandscape"
+    ON_IS_UP = False
+    OFF_NAME, ON_NAME = "Xoay màn hình theo điện thoại", "Ép xoay ngang màn hình (Đang bật)"
+    ON_ICON_COLOR, ON_TRACK_COLOR, OFF_COLOR = "#7CFFA0", "#1FC65B", "#FFFFFF"
+    IDLE_COLOR, GROOVE_COLOR = UiColors.LANDSCAPE_BOX_IDLE, UiColors.LANDSCAPE_BOX_GROOVE
 
 
 class SidebarVolumeSlider(QWidget):

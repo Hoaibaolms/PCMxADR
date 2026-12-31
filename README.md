@@ -4,7 +4,7 @@ PCMxADR là ứng dụng Windows giúp chiếu màn hình và phát âm thanh đ
 
 ## Tải bộ cài
 
-- [Tải bộ cài PCM BS5 (Google Drive)](https://drive.google.com/file/d/12hrs5NpR6aWSgTqcTSE0PmDNvAkAv0FQ/view?usp=sharing)
+- [Tải bộ cài PCM BS5 (Google Drive)](https://drive.google.com/file/d/1CHDBN-sgDQ6Q6ERN-14zJAUEtnSFD32p/view?usp=sharing)
 
 <p align="center">
   <img src="assets/banner.jpg" alt="PCMxADR" width="420">

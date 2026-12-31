@@ -17,6 +17,7 @@ from bs5.core.display import DisplaySettings
 from bs5.core.graphics import GraphicsSettings
 from bs5.core.performance import PerformanceSettings
 from bs5.core.phone_load import LOAD_SCRIPT, LoadParser
+from bs5.core.phone_rotation import LANDSCAPE_SCRIPT
 from bs5.core.process_volume import set_process_volume
 from bs5.core.tool_process import ToolProcess
 from bs5.core.win32_child import adopt_window, find_window, is_shown
@@ -189,6 +190,12 @@ class ScrcpyView:
         try:
             for script, on_line in ((_SCREEN_SCRIPT, self._on_screen_line), (LOAD_SCRIPT, self._on_load_line)):
                 self._phone_scripts.append(ToolProcess(client.adb.command("shell", script, serial=serial), on_line=on_line))
+            self._rotation = ToolProcess(
+                client.adb.command("shell", LANDSCAPE_SCRIPT, serial=serial),
+                on_line=lambda line: _LOG.info("rotation: %s", line),
+                takes_input=True,
+            )
+            self._phone_scripts.append(self._rotation)
         except OSError:
             self.stop()
             raise
@@ -271,6 +278,10 @@ class ScrcpyView:
                 self._end(None, f"no picture after {FIRST_PICTURE_TIMEOUT_S:.0f} seconds")
                 return
             self._stopped.wait(0.005)
+
+    def set_landscape(self, on: bool) -> None:
+        """Hold the phone sideways; its own script puts it back once this view or the cable is gone."""
+        self._rotation.send("on" if on else "off")
 
     # ---- sound ----
     def set_audio(self, enabled: bool, volume: float) -> None:
