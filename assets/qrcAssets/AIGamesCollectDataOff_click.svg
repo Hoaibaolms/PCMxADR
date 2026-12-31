@@ -1,0 +1,15 @@
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" fill="none">
+ <g>
+  <title>Gathering Arrows</title>
+  <circle cx="16" cy="16" r="5" stroke="#B6B8CD" fill="none" stroke-width="1.5" id="target"/>
+  <circle cx="16" cy="16" r="1.5" fill="#B6B8CD" id="center_point"/>
+  <path stroke="#B6B8CD" fill="#B6B8CD" stroke-width="0.5" d="M8,10 L12,12 L11,9 L8,10 Z M12,12 L16,16" id="arrow1"/>
+  <path stroke="#B6B8CD" fill="#B6B8CD" stroke-width="0.5" d="M24,10 L20,12 L21,9 L24,10 Z M20,12 L16,16" id="arrow2"/>
+  <path stroke="#B6B8CD" fill="#B6B8CD" stroke-width="0.5" d="M24,22 L20,20 L21,23 L24,22 Z M20,20 L16,16" id="arrow3"/>
+  <path stroke="#B6B8CD" fill="#B6B8CD" stroke-width="0.5" d="M8,22 L12,20 L11,23 L8,22 Z M12,20 L16,16" id="arrow4"/>
+  <circle cx="10" cy="10" r="0.8" fill="#B6B8CD"/>
+  <circle cx="22" cy="10" r="0.8" fill="#B6B8CD"/>
+  <circle cx="22" cy="22" r="0.8" fill="#B6B8CD"/>
+  <circle cx="10" cy="22" r="0.8" fill="#B6B8CD"/>
+ </g>
+</svg>

@@ -1,0 +1,57 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+develop-eggs/
+.eggs/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ---- PyInstaller ----
+# build/ holds the tracked *.spec files and make_payload.py, so ignore only its
+# generated subdirectories and the packaged payload.
+build/app_work/
+build/setup_work/
+build/PCM_BS5_Setup/
+build/payload.zip
+dist/
+*.manifest
+
+# ---- Build artifacts ----
+# The installer payload and packaged installers are large binaries and are
+# published as GitHub Release assets instead of living in the repository.
+output/
+build/payload.zip
+
+# ---- Unused bulky raster/GIF assets in qrcAssets ----
+# Keep all SVG icons plus the PNG assets referenced by the UI; skip unused
+# promotional backgrounds and GIFs (~7.6 MB).
+assets/qrcAssets/*.jpg
+assets/qrcAssets/*.gif
+assets/qrcAssets/*.png
+!assets/qrcAssets/keymapIOS_logo.png
+!assets/qrcAssets/SidebarControls*.png
+
+# ---- Graphify knowledge graph ----
+# Local generated knowledge graph, cache, and wiki docs (not needed to run/build).
+graphify-out/
+
+# ---- Local runtime state ----
+UserData/
+*.log
+.env
+.env.*
+!.env.example
+*.secret*
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+*.swp
+
+# ---- Dependencies / temp ----
+.qtdeps/
+.pylinttmp/

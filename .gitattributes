@@ -1,0 +1,31 @@
+# Normalize line endings for source text.
+* text=auto eol=lf
+
+# Windows scripts must keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Python / spec / docs
+*.py text
+*.spec text
+*.md text
+*.cfg text
+*.json text
+
+# Binary assets: never convert or diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text
+*.dll binary
+*.exe binary
+*.pyd binary
+*.so binary
+*.db binary
+*.msi binary
+*.sys binary
+*.cat binary
+*.zip binary
