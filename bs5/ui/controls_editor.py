@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -1111,6 +1110,14 @@ class _PcmNumericStepper(QWidget):
         self.set_value(v, emit=True)
 
 
+def _prompt_text(text: str) -> QLabel:
+    """The words of a box without a title: they stay clear of the X beside their first line."""
+    label = tab_label(text)
+    label.setWordWrap(True)
+    label.setContentsMargins(0, 3, 32, 0)
+    return label
+
+
 class _EditorPrompt(QDialog):
     """A question over the dimmed app window; X and Esc answer no.
 
@@ -1118,23 +1125,37 @@ class _EditorPrompt(QDialog):
     """
 
     def __init__(
-        self, window: QWidget, title: str, content: QWidget, *buttons: QPushButton, show_title: bool = True
+        self,
+        window: QWidget,
+        title: str,
+        content: QWidget,
+        yes: QPushButton,
+        no: Optional[QPushButton] = None,
+        other: Optional[QPushButton] = None,
+        *,
+        show_title: bool = True,
     ) -> None:
         super().__init__(window, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setWindowTitle(title)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        page = PageBox(self, title if show_title else "", content, *buttons)
+        page = PageBox(self, title if show_title else "", content, yes, no, other)
         self.btn_x = page.btn_x
-        yes, no = buttons[:2]
         yes.setDefault(True)  # Enter
         yes.clicked.connect(self.accept)
-        no.clicked.connect(self.reject)
+        if no is not None:
+            no.clicked.connect(self.reject)
         self.btn_x.clicked.connect(self.reject)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(page)
         page.show()
         self.setGeometry(window.geometry())
+
+    def answer(self) -> int:
+        """Ask once and wait for the answer."""
+        result = self.exec()
+        self.deleteLater()
+        return result
 
 
 class SavePrompt(_EditorPrompt):
@@ -1176,9 +1197,25 @@ class NamePrompt(_EditorPrompt):
     def ask(cls, window: QWidget, title: str, yes: str, name: str) -> Optional[str]:
         """The name that was typed; None when the user backed out."""
         prompt = cls(window, title, yes, name)
-        accepted = prompt.exec() == QDialog.DialogCode.Accepted
-        prompt.deleteLater()
-        return prompt.edit.text().strip() if accepted else None
+        return prompt.edit.text().strip() if prompt.answer() == QDialog.DialogCode.Accepted else None
+
+
+class ResetPrompt(_EditorPrompt):
+    """Asks before the selected keymap's keys are thrown away; Enter keeps them."""
+
+    def __init__(self, window: QWidget, text: str) -> None:
+        self.btn_reset = solid_button("Reset", UiColors.DANGER_NORMAL, UiColors.DANGER_HOVER, UiColors.DANGER_CLICK)
+        self.btn_cancel = solid_button("Hủy", UiColors.PRIMARY_50, UiColors.PRIMARY_40, UiColors.PRIMARY_60)
+        super().__init__(window, "Reset keymap", _prompt_text(text), self.btn_reset, self.btn_cancel, show_title=False)
+        self.btn_cancel.setDefault(True)
+
+
+class NoticePrompt(_EditorPrompt):
+    """Says something; there is nothing to choose."""
+
+    def __init__(self, window: QWidget, title: str, text: str) -> None:
+        self.btn_ok = solid_button("Đã hiểu", UiColors.ACCENT_NORMAL, UiColors.ACCENT_HOVER, UiColors.ACCENT_CLICK)
+        super().__init__(window, title, _prompt_text(text), self.btn_ok, show_title=False)
 
 
 class ControlsEditorPanel(QFrame):
@@ -1215,8 +1252,8 @@ class ControlsEditorPanel(QFrame):
         hdr.setSpacing(6)
         lbl_title = QLabel("Controls editor")
         lbl_title.setFont(ui_font(14, bold=True))
-        btn_help = SvgIconButton("TitlebarHelp", btn_size=26, icon_size=18, tooltip="Controls editor help")
-        btn_help.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_help = SvgIconButton("TitlebarHelp", btn_size=26, icon_size=18, tooltip="Trợ giúp")
+        self.btn_help.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.btn_close = QPushButton("✕")
         self.btn_close.setFixedSize(28, 28)
@@ -1243,11 +1280,11 @@ class ControlsEditorPanel(QFrame):
             }}
             """
         )
-        btn_help.clicked.connect(lambda: QMessageBox.information(self, "Controls editor", "Drag controls onto the canvas or double-click anywhere to add a Tap spot. Drag the Pan control freely to move where camera pan touches."))
+        self.btn_help.clicked.connect(self._on_help_clicked)
         self.btn_close.clicked.connect(self._on_close_clicked)
         hdr.addWidget(lbl_title)
         hdr.addStretch(1)
-        hdr.addWidget(btn_help)
+        hdr.addWidget(self.btn_help)
         hdr.addWidget(self.btn_close)
         root.addLayout(hdr)
 
@@ -1280,14 +1317,14 @@ class ControlsEditorPanel(QFrame):
         self.cmb_scheme.currentIndexChanged.connect(self._on_scheme_changed)
         self.btn_rename = SvgIconButton("EditIcon", btn_size=22, icon_size=14, tooltip="Đổi tên keymap đang chọn")
         self.btn_copy = SvgIconButton("Copy", btn_size=22, icon_size=14, tooltip="Sao chép keymap đang chọn")
-        btn_del = SvgIconButton("DeleteSmall", btn_size=22, icon_size=14, tooltip="Delete current scheme")
+        self.btn_del = SvgIconButton("DeleteSmall", btn_size=22, icon_size=14, tooltip="Xóa keymap đang chọn")
         self.btn_rename.clicked.connect(self._on_rename_scheme)
         self.btn_copy.clicked.connect(self._on_duplicate_scheme)
-        btn_del.clicked.connect(self._on_delete_scheme)
+        self.btn_del.clicked.connect(self._on_delete_scheme)
         sch_row.addWidget(self.cmb_scheme, 1)
         sch_row.addWidget(self.btn_rename)
         sch_row.addWidget(self.btn_copy)
-        sch_row.addWidget(btn_del)
+        sch_row.addWidget(self.btn_del)
         root.addLayout(sch_row)
 
         # Scroll area holding the control tiles and Quan sat settings card
@@ -1654,16 +1691,24 @@ class ControlsEditorPanel(QFrame):
         self._dirty = False
         self.btn_save.setEnabled(False)
 
+    def _on_help_clicked(self) -> None:
+        NoticePrompt(
+            self.window(),
+            "Trợ giúp",
+            "Kéo một ô bên phải vào màn hình để thêm phím, hoặc nhấp đúp vào chỗ trống để thêm nút bấm."
+            " Kéo tâm Quan sát để đổi chỗ chạm khi xoay màn.",
+        ).answer()
+
     def _on_reset_clicked(self) -> None:
-        ans = QMessageBox.question(
-            self,
-            "Reset to default",
-            "The selected scheme will reset to the default Free Fire scheme, all your changes will be lost."
+        scheme = self.manager.repo.active_scheme
+        prompt = ResetPrompt(
+            self.window(),
+            "Keymap đang chọn sẽ về phím mặc định của Free Fire.\nMọi thay đổi của bạn sẽ mất."
             if self.manager.repo.is_free_fire
-            else "The selected scheme will be emptied, all your changes will be lost.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            else "Keymap đang chọn sẽ bị xóa hết phím.\nMọi thay đổi của bạn sẽ mất.",
         )
-        if ans == QMessageBox.StandardButton.Yes:
+        # The phone may have opened another game, with its own keymap, while the question was up.
+        if prompt.answer() == QDialog.DialogCode.Accepted and scheme is self.manager.repo.active_scheme:
             self.canvas.close_settings_dialog()
             self.manager.repo.reset_to_default()
             self.manager.reload_active_scheme()
@@ -1698,7 +1743,7 @@ class ControlsEditorPanel(QFrame):
     def _on_delete_scheme(self) -> None:
         idx = self.manager.repo.active_scheme_index
         if len(self.manager.repo.schemes) <= 1:
-            QMessageBox.information(self, "Delete scheme", "At least one control scheme must remain.")
+            NoticePrompt(self.window(), "Xóa keymap", "Phải còn ít nhất một keymap.").answer()
             return
         if self.manager.repo.delete_scheme(idx):
             self.manager.reload_active_scheme()
@@ -1724,9 +1769,7 @@ class ControlsEditorPanel(QFrame):
 
     def _on_close_clicked(self) -> None:
         if self._dirty:
-            prompt = SavePrompt(self.window())
-            answer = prompt.exec()
-            prompt.deleteLater()
+            answer = SavePrompt(self.window()).answer()
             if answer == QDialog.DialogCode.Accepted:
                 self._on_save_clicked()
             elif answer == SavePrompt.DISCARDED:

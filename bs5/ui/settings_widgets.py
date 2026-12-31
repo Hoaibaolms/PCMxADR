@@ -72,7 +72,7 @@ class PageBox(QFrame):
         title: str,
         content: QWidget,
         yes: QPushButton,
-        no: QPushButton,
+        no: Optional[QPushButton] = None,
         other: Optional[QPushButton] = None,
     ) -> None:
         super().__init__(parent)
@@ -86,16 +86,17 @@ class PageBox(QFrame):
         self.box.setFixedWidth(320 if other is None else 420)
         self.btn_x = SvgIconButton("CloseSmall", btn_size=24, icon_size=14)
         self.btn_x.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_x.setAccessibleName(no.text())
+        self.btn_x.setAccessibleName("Đóng" if no is None else no.text())
         self.btn_x.clicked.connect(self.hide)
-        no.clicked.connect(self.hide)
 
         buttons = QHBoxLayout()
         buttons.setSpacing(12)
         buttons.addWidget(yes, 168)
         if other is not None:
             buttons.addWidget(other, 108)
-        buttons.addWidget(no, 108)
+        if no is not None:
+            no.clicked.connect(self.hide)
+            buttons.addWidget(no, 108)
         box_lay = QVBoxLayout(self.box)
         box_lay.setContentsMargins(16, 18, 16, 21)
         box_lay.setSpacing(27)

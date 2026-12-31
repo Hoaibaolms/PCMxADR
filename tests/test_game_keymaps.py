@@ -15,14 +15,14 @@ import shiboken6
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QInputMethodEvent, QKeyEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
 
 from bs5.core.adb import AndroidDevice
 from bs5.core.cfg_schema import FREE_FIRE, FREE_FIRE_VN, ConfigRepository, make_default_control
 from bs5.core.manager import ImapManager
 from bs5.core.scrcpy_touch import KEYCODE_BACK, META_CTRL, META_SHIFT, TouchStatus
 from bs5.core.scrcpy_view import ViewEvent
-from bs5.ui.controls_editor import NamePrompt, SavePrompt
+from bs5.ui.controls_editor import NamePrompt, NoticePrompt, ResetPrompt, SavePrompt
 from bs5.ui.main_window import BlueStacksMainWindow
 from bs5.ui.theme import UiColors
 
@@ -168,6 +168,24 @@ class _MirrorCase(unittest.TestCase):
     def _controls(self) -> list:
         return self.repo.active_scheme["GameControls"]
 
+    def _ask(self, button: QPushButton, reply, kind: type = NamePrompt) -> None:
+        """Press the button and let `reply` use the question that comes up."""
+        seen = []
+
+        def use() -> None:
+            prompt = _APP.activeModalWidget()
+            seen.append(prompt)
+            try:
+                self.assertIsInstance(prompt, kind)
+                reply(prompt)
+            finally:
+                if prompt is not None and prompt.isVisible():
+                    prompt.reject()  # never leave the test waiting
+
+        QTimer.singleShot(0, use)
+        button.click()
+        self.assertEqual(len(seen), 1)
+
 
 class PhoneAppTests(_MirrorCase):
     def test_keys_show_and_work_only_in_a_game_that_has_them(self) -> None:
@@ -250,12 +268,78 @@ class PhoneAppTests(_MirrorCase):
         self.assertEqual(self.repo.game, FREE_FIRE)
         self.assertTrue((self.folder / f"{LIEN_QUAN}.cfg").exists())
 
+
+class EditorBoxTests(_MirrorCase):
+    """Reset, deleting the only keymap and help speak through the app's own dark box."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._open_app(FREE_FIRE)
+        self.win.open_controls_editor()
+        self.panel = self.win.editor_panel
+
+    def _check_look(self, prompt) -> None:
+        self.assertEqual(prompt.geometry(), self.win.geometry(), "dims the whole app")
+        text, x = prompt.findChild(QLabel), prompt.btn_x
+        self.assertGreaterEqual(text.height(), text.heightForWidth(text.width()), "no words are cut off")
+        self.assertIs(prompt.childAt(x.mapTo(prompt, x.rect().center())), x, "nothing lies over the X")
+        image = prompt.grab().toImage()
+        at = text.mapTo(prompt, QPoint(-8, text.height() // 2)) * image.devicePixelRatio()
+        self.assertEqual(image.pixelColor(at).name().upper(), UiColors.PRIMARY_70)
+
     def test_the_reset_question_names_what_it_does(self) -> None:
-        for app, words in ((FREE_FIRE, "default Free Fire scheme"), (LIEN_QUAN, "emptied")):
+        for app, words in ((FREE_FIRE, "mặc định của Free Fire"), (LIEN_QUAN, "xóa hết phím")):
             self._open_app(app)
-            with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as asked:
-                self.win.editor_panel.btn_reset.click()
-            self.assertIn(words, asked.call_args.args[2])
+
+            def reply(prompt: ResetPrompt) -> None:
+                self.assertIn(words, prompt.findChild(QLabel).text())
+                self._check_look(prompt)
+
+            self._ask(self.panel.btn_reset, reply, ResetPrompt)
+
+    def test_only_the_red_button_resets(self) -> None:
+        ready_made = json.loads(json.dumps(self._controls()))
+        self._controls()[0]["X"] = 11.0
+        for leave in (lambda prompt: prompt.btn_cancel.click(), lambda prompt: prompt.btn_x.click(),
+                      lambda prompt: QTest.keyClick(prompt, Qt.Key.Key_Escape),
+                      lambda prompt: QTest.keyClick(prompt, Qt.Key.Key_Return)):
+            self._ask(self.panel.btn_reset, leave, ResetPrompt)
+            self.assertEqual(self._controls()[0]["X"], 11.0)
+        self._ask(self.panel.btn_reset, lambda prompt: prompt.btn_reset.click(), ResetPrompt)
+        self.assertEqual(self._controls(), ready_made)
+
+    def test_another_game_opened_meanwhile_is_not_reset(self) -> None:
+        self._open_app(LIEN_QUAN)
+        self._controls().append(make_default_control("Tap", 22.0, 40.0))
+        self.repo.save()
+        self._open_app(FREE_FIRE)
+
+        def reply(prompt: ResetPrompt) -> None:
+            self._open_app(LIEN_QUAN)
+            prompt.btn_reset.click()
+
+        self._ask(self.panel.btn_reset, reply, ResetPrompt)
+        self.assertEqual((self.repo.game, len(self._controls())), (LIEN_QUAN, 1))
+
+    def test_the_only_keymap_stays_and_a_second_one_goes_without_a_question(self) -> None:
+        def reply(prompt: NoticePrompt) -> None:
+            self._check_look(prompt)
+            QTest.keyClick(prompt, Qt.Key.Key_Return)
+            self.assertFalse(prompt.isVisible(), "Enter closes it")
+
+        self._ask(self.panel.btn_del, reply, NoticePrompt)
+        self.assertEqual(self.repo.scheme_names, ["ff"])
+        self.repo.create_scheme("Hai")
+        self.panel.btn_del.click()
+        self.assertEqual(self.repo.scheme_names, ["ff"])
+
+    def test_help(self) -> None:
+        def reply(prompt: NoticePrompt) -> None:
+            self._check_look(prompt)
+            prompt.btn_ok.click()
+            self.assertFalse(prompt.isVisible())
+
+        self._ask(self.panel.btn_help, reply, NoticePrompt)
 
 
 class RenameKeymapTests(_MirrorCase):
@@ -269,24 +353,6 @@ class RenameKeymapTests(_MirrorCase):
         self.repo.select_scheme(1)
         self.win.open_controls_editor()
         self.panel = self.win.editor_panel
-
-    def _ask(self, button: QPushButton, reply) -> None:
-        """Press the button and let `reply` use the question that comes up."""
-        seen = []
-
-        def use() -> None:
-            prompt = _APP.activeModalWidget()
-            seen.append(prompt)
-            try:
-                self.assertIsInstance(prompt, NamePrompt)
-                reply(prompt)
-            finally:
-                if prompt is not None and prompt.isVisible():
-                    prompt.reject()  # never leave the test waiting
-
-        QTimer.singleShot(0, use)
-        button.click()
-        self.assertEqual(len(seen), 1)
 
     @staticmethod
     def _type(answer: str, leave=lambda prompt: QTest.keyClick(prompt.edit, Qt.Key.Key_Return)):

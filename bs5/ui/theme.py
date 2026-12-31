@@ -781,42 +781,6 @@ QSlider::handle:horizontal {{
     margin: -5px 0;
     border-radius: 6px;
 }}
-QMessageBox {{
-    background-color: #FFFFFF;
-}}
-QMessageBox QWidget {{
-    color: #1D1D1F;
-}}
-QMessageBox QLabel {{
-    background: transparent;
-    font-size: 13px;
-}}
-QMessageBox QPushButton {{
-    background-color: #FFFFFF;
-    color: #1D1D1F;
-    border: 1px solid rgba(0, 0, 0, 0.22);
-    border-radius: 6px;
-    padding: 6px 16px;
-    min-width: 84px;
-    min-height: 22px;
-    font-size: 13px;
-}}
-QMessageBox QPushButton:hover {{
-    background-color: #F2F2F4;
-    border-color: rgba(0, 0, 0, 0.40);
-}}
-QMessageBox QPushButton:pressed {{
-    background-color: #E5E5E8;
-}}
-QMessageBox QPushButton:default {{
-    background-color: {UiColors.ACCENT_NORMAL};
-    color: #FFFFFF;
-    border-color: {UiColors.ACCENT_NORMAL};
-}}
-QMessageBox QPushButton:default:hover {{
-    background-color: {UiColors.ACCENT_HOVER};
-    border-color: {UiColors.ACCENT_HOVER};
-}}
 QToolTip {{
     background-color: {UiColors.PRIMARY_100};
     color: {UiColors.PRIMARY_10};
